@@ -43,8 +43,14 @@ $runningPortable = Get-Process -Name mysqld -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -eq $portableMysqld }
 
 if ($runningPortable -and (Test-Path $mysqlAdmin)) {
-    Write-Host '[stop] Stopping portable MySQL 8 ...'
-    & $mysqlAdmin -h 127.0.0.1 -P 3306 -u root shutdown | Out-Null
+    $mysqlPort = 3306
+    $myIni = Join-Path $ToolsDir 'mysql\my.ini'
+    if (Test-Path $myIni) {
+        $match = Select-String -Path $myIni -Pattern '^\s*port\s*=\s*(\d+)' | Select-Object -First 1
+        if ($match) { $mysqlPort = [int]$match.Matches[0].Groups[1].Value }
+    }
+    Write-Host "[stop] Stopping portable MySQL 8 (port $mysqlPort) ..."
+    & $mysqlAdmin -h 127.0.0.1 -P $mysqlPort -u root shutdown | Out-Null
 } else {
     Write-Host '[skip] Portable MySQL is not running.'
 }

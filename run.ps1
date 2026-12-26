@@ -157,6 +157,7 @@ function Ensure-MySqlClient {
 function Invoke-MySql {
     param(
         [string]$MysqlExe,
+        [int]$Port = 3306,
         [string]$Password,
         [string]$Query,
         [string]$Database = '',
@@ -170,7 +171,7 @@ function Invoke-MySql {
             Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue
         }
 
-        $mysqlArgs = @('-h', '127.0.0.1', '-P', '3306', '-u', 'root', '--batch', '--skip-column-names')
+        $mysqlArgs = @('-h', '127.0.0.1', '-P', "$Port", '-u', 'root', '--batch', '--skip-column-names')
         if ($Database -ne '') { $mysqlArgs += $Database }
 
         if ($SqlFile -ne '') {
@@ -199,6 +200,7 @@ function Invoke-MySql {
 function Invoke-MySqlScalar {
     param(
         [string]$MysqlExe,
+        [int]$Port = 3306,
         [string]$Password,
         [string]$Query
     )
@@ -209,7 +211,7 @@ function Invoke-MySqlScalar {
         } else {
             Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue
         }
-        $out = & $MysqlExe -h 127.0.0.1 -P 3306 -u root --batch --skip-column-names -e $Query 2>$null
+        $out = & $MysqlExe -h 127.0.0.1 -P $Port -u root --batch --skip-column-names -e $Query 2>$null
         if ($LASTEXITCODE -ne 0) {
             return $null
         }
@@ -223,9 +225,21 @@ function Invoke-MySqlScalar {
     }
 }
 
+function Get-PortableMySqlPort {
+    param([string]$MyIniPath)
+    if (Test-Path $MyIniPath) {
+        $match = Select-String -Path $MyIniPath -Pattern '^\s*port\s*=\s*(\d+)' | Select-Object -First 1
+        if ($match) {
+            return [int]$match.Matches[0].Groups[1].Value
+        }
+    }
+    return 3306
+}
+
 function Ensure-MySqlRunningAndInitialized {
     $mysqlUser = 'root'
     $mysqlPassword = ''
+    $mysqlPort = 3306
     $mysqlDir = Join-Path $ToolsDir 'mysql'
     $mysqlHome = Join-Path $mysqlDir 'mysql-8.0.46-winx64'
     $mysqldExe = Join-Path $mysqlHome 'bin\mysqld.exe'
@@ -233,24 +247,61 @@ function Ensure-MySqlRunningAndInitialized {
     $myIni = Join-Path $mysqlDir 'my.ini'
     $mysqlLog = Join-Path $mysqlDir 'mysqld.log'
 
-    if (Test-PortOpen -Port 3306) {
-        Write-Host '[ok] MySQL already listening on 127.0.0.1:3306'
+    $usePortable = $false
+    $existingPortablePort = Get-PortableMySqlPort -MyIniPath $myIni
+
+    if ((Test-Path $myIni) -and (Test-Path $mysqldExe) -and (Test-PortOpen -Port $existingPortablePort)) {
+        $mysqlExe = Join-Path $mysqlHome 'bin\mysql.exe'
+        if ((Invoke-MySql -MysqlExe $mysqlExe -Port $existingPortablePort -Password '' -Query 'SELECT 1' 2>$null) -eq 0) {
+            $mysqlPort = $existingPortablePort
+            Write-Host "[ok] Portable MySQL already running on 127.0.0.1:$mysqlPort"
+        }
+    } elseif ((Test-Path $myIni) -and (Test-Path $mysqldExe) -and ($existingPortablePort -ne 3306)) {
+        $mysqlPort = $existingPortablePort
+        $usePortable = $true
+        Write-Host "[ok] Reusing portable MySQL configuration on port $mysqlPort"
+    } elseif (Test-PortOpen -Port 3306) {
+        Write-Host '[ok] Found existing MySQL listening on 127.0.0.1:3306'
         $mysqlExe = Ensure-MySqlClient
-        $code = Invoke-MySql -MysqlExe $mysqlExe -Password '' -Query 'SELECT 1' 2>$null
+        $code = Invoke-MySql -MysqlExe $mysqlExe -Port 3306 -Password '' -Query 'SELECT 1' 2>$null
         if ($code -ne 0) {
-            $sec = Read-Host -Prompt 'MySQL on port 3306 requires a password for user "root"' -AsSecureString
+            Write-Host ''
+            Write-Host 'Existing MySQL on port 3306 requires a root password.'
+            Write-Host 'Press ENTER with it blank to instead run a separate portable MySQL on port 3307 (no password needed).'
+            $sec = Read-Host -Prompt 'Root password for port 3306 (or Enter to use portable MySQL on 3307)' -AsSecureString
             $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
             try {
                 $mysqlPassword = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
             } finally {
                 [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
             }
-            $code = Invoke-MySql -MysqlExe $mysqlExe -Password $mysqlPassword -Query 'SELECT 1'
-            if ($code -ne 0) {
-                throw 'Could not authenticate to MySQL on 127.0.0.1:3306 as root.'
+            if ($mysqlPassword -eq '') {
+                $mysqlPort = 3307
+                $usePortable = $true
+            } else {
+                $code = Invoke-MySql -MysqlExe $mysqlExe -Port 3306 -Password $mysqlPassword -Query 'SELECT 1'
+                if ($code -ne 0) {
+                    throw 'Could not authenticate to MySQL on 127.0.0.1:3306 as root.'
+                }
             }
         }
     } else {
+        $usePortable = $true
+    }
+
+    if ($usePortable) {
+        if ($mysqlPort -eq 3307 -and (Test-PortOpen -Port 3307)) {
+            $mysqlExe = Join-Path $mysqlHome 'bin\mysql.exe'
+            if ((Test-Path $mysqlExe) -and (Invoke-MySql -MysqlExe $mysqlExe -Port 3307 -Password '' -Query 'SELECT 1' 2>$null) -eq 0) {
+                Write-Host '[ok] Portable MySQL already running on 127.0.0.1:3307'
+                $usePortable = $false
+            } else {
+                throw 'Port 3307 is also in use. Free port 3307 or provide the MySQL root password for port 3306.'
+            }
+        }
+    }
+
+    if ($usePortable) {
         if (-not (Test-Path $mysqldExe)) {
             Download-And-Extract -Label 'MySQL 8.0.46 (portable)' -Url $MYSQL_URL -ZipName 'mysql8.zip' -DestDir $mysqlDir
         }
@@ -262,7 +313,7 @@ function Ensure-MySqlRunningAndInitialized {
 [mysqld]
 basedir=$iniBase
 datadir=$iniData
-port=3306
+port=$mysqlPort
 bind-address=127.0.0.1
 mysqlx=OFF
 character-set-server=utf8mb4
@@ -280,15 +331,15 @@ collation-server=utf8mb4_unicode_ci
             }
         }
 
-        Write-Host '[start] Starting portable MySQL 8 on 127.0.0.1:3306 ...'
+        Write-Host "[start] Starting portable MySQL 8 on 127.0.0.1:$mysqlPort ..."
         Start-Process -FilePath $mysqldExe `
             -ArgumentList @("--defaults-file=$myIni", "--log-error=$mysqlLog") `
             -WindowStyle Hidden | Out-Null
 
         $ready = $false
         for ($i = 0; $i -lt 45; $i++) {
-            if (Test-PortOpen -Port 3306) {
-                if ((Invoke-MySql -MysqlExe $mysqlExe -Password '' -Query 'SELECT 1' 2>$null) -eq 0) {
+            if (Test-PortOpen -Port $mysqlPort) {
+                if ((Invoke-MySql -MysqlExe $mysqlExe -Port $mysqlPort -Password '' -Query 'SELECT 1' 2>$null) -eq 0) {
                     $ready = $true
                     break
                 }
@@ -296,22 +347,22 @@ collation-server=utf8mb4_unicode_ci
             Start-Sleep -Seconds 1
         }
         if (-not $ready) {
-            throw "MySQL did not become ready within 45 seconds. Check $mysqlLog"
+            throw "MySQL did not become ready on port $mysqlPort within 45 seconds. Check $mysqlLog"
         }
-        Write-Host '[ok] Portable MySQL 8 is ready.'
+        Write-Host "[ok] Portable MySQL 8 is ready on 127.0.0.1:$mysqlPort."
     }
 
     # Import schema + sample data only if the attendance table is not present yet.
-    $countLine = Invoke-MySqlScalar -MysqlExe $mysqlExe -Password $mysqlPassword `
+    $countLine = Invoke-MySqlScalar -MysqlExe $mysqlExe -Port $mysqlPort -Password $mysqlPassword `
         -Query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='student_management' AND table_name='attendance';"
     if ($countLine -ne '1') {
         Write-Host '[setup] Importing sql/schema.sql and sql/sample_data.sql ...'
         $schemaPath = Join-Path $RootDir 'sql\schema.sql'
         $samplePath = Join-Path $RootDir 'sql\sample_data.sql'
-        if ((Invoke-MySql -MysqlExe $mysqlExe -Password $mysqlPassword -SqlFile $schemaPath) -ne 0) {
+        if ((Invoke-MySql -MysqlExe $mysqlExe -Port $mysqlPort -Password $mysqlPassword -SqlFile $schemaPath) -ne 0) {
             throw 'Failed to import sql/schema.sql.'
         }
-        if ((Invoke-MySql -MysqlExe $mysqlExe -Password $mysqlPassword -SqlFile $samplePath) -ne 0) {
+        if ((Invoke-MySql -MysqlExe $mysqlExe -Port $mysqlPort -Password $mysqlPassword -SqlFile $samplePath) -ne 0) {
             throw 'Failed to import sql/sample_data.sql.'
         }
         Write-Host '[ok] Database schema and sample data imported.'
@@ -322,6 +373,7 @@ collation-server=utf8mb4_unicode_ci
     return @{
         Username = $mysqlUser
         Password = $mysqlPassword
+        Port     = $mysqlPort
     }
 }
 
@@ -395,6 +447,7 @@ function Ensure-TomcatAndDeploy {
     $safeUser = $DbCreds.Username.Replace('$', '$$')
     $safePass = $DbCreds.Password.Replace('$', '$$')
     $propsText = [System.IO.File]::ReadAllText((Join-Path $RootDir 'src\main\resources\db.properties'))
+    $propsText = $propsText -replace 'localhost:3306', "localhost:$($DbCreds.Port)"
     $propsText = $propsText -replace 'db\.username=.*', "db.username=$safeUser"
     $propsText = $propsText -replace 'db\.password=.*', "db.password=$safePass"
     [System.IO.File]::WriteAllText($deployedProps, $propsText, (New-Object System.Text.UTF8Encoding($false)))
