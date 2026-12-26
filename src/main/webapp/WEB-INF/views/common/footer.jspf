@@ -1,0 +1,18 @@
+<c:choose>
+    <c:when test="${isAdminLayout}">
+                </main>
+                <footer class="site-footer">
+                    CampusSMS &mdash; Student Management System
+                </footer>
+            </div>
+        </div>
+    </c:when>
+    <c:otherwise>
+        </main>
+        <footer class="site-footer">
+            CampusSMS &mdash; Student Management System
+        </footer>
+    </c:otherwise>
+</c:choose>
+</body>
+</html>

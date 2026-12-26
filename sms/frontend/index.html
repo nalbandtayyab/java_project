@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Student Ledger — Role-Based Student Management System</title>
+    <meta
+      name="description"
+      content="A plain, role-based student record ledger built with Spring Framework 6, plain JDBC, MySQL 8, and React. Separate Admin and Student access with BCrypt, CSRF protection, and audit logging."
+    />
+    <link rel="canonical" href="/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Student Ledger — Role-Based Student Management System" />
+    <meta
+      property="og:description"
+      content="Manage student records with separate admin and student access, validated forms, search, sorting, pagination, and audit trails."
+    />
+    <meta property="og:url" content="/" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Student Ledger — Role-Based Student Management System" />
+    <meta
+      name="twitter:description"
+      content="A role-based student record ledger built with Java 17, Spring 6, JDBC, MySQL 8, and React."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('sms-theme');
+          document.documentElement.setAttribute('data-theme', saved === 'light' ? 'light' : 'dark');
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

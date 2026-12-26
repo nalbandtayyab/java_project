@@ -1,0 +1,51 @@
+/* Design tokens — dark-first editorial ledger */
+:root {
+  --bg: #0b0c0f;
+  --surface: #12141a;
+  --surface-hover: #181b23;
+  --rule: #232732;
+  --rule-strong: #343949;
+
+  --ink: #eceef2;
+  --ink-secondary: #a8aebd;
+  --ink-muted: #828898;
+
+  /* Single action color */
+  --indigo: #5b63f1;
+  --indigo-hover: #6e75f5;
+  --indigo-ink: #ffffff;
+
+  /* Rare accent: focus ring, active nav marker, one chart leader bar */
+  --cyan: #22d3ee;
+
+  /* Desaturated status text/toast colors */
+  --danger: #d96b70;
+  --success: #5ea97f;
+
+  --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
+
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --bg: #f6f4ef;
+  --surface: #efece5;
+  --surface-hover: #e7e3da;
+  --rule: #dbd6ca;
+  --rule-strong: #bfb8aa;
+
+  --ink: #171614;
+  --ink-secondary: #48453f;
+  --ink-muted: #625e55;
+
+  --indigo: #464fe0;
+  --indigo-hover: #3a42c4;
+  --indigo-ink: #ffffff;
+
+  --cyan: #0b8ea5;
+
+  --danger: #a63a40;
+  --success: #2f6f4e;
+
+  color-scheme: light;
+}

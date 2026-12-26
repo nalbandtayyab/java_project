@@ -1,0 +1,2 @@
+<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<input type="hidden" name="_csrf" value="${fn:escapeXml(sessionScope.csrfToken)}">
