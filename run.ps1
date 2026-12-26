@@ -352,20 +352,29 @@ collation-server=utf8mb4_unicode_ci
         Write-Host "[ok] Portable MySQL 8 is ready on 127.0.0.1:$mysqlPort."
     }
 
-    # Import schema + sample data only if the attendance table is not present yet.
+    # Import backup.sql if present, else schema.sql + sample_data.sql, only when attendance table is not present yet.
     $countLine = Invoke-MySqlScalar -MysqlExe $mysqlExe -Port $mysqlPort -Password $mysqlPassword `
         -Query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='student_management' AND table_name='attendance';"
     if ($countLine -ne '1') {
-        Write-Host '[setup] Importing sql/schema.sql and sql/sample_data.sql ...'
-        $schemaPath = Join-Path $RootDir 'sql\schema.sql'
-        $samplePath = Join-Path $RootDir 'sql\sample_data.sql'
-        if ((Invoke-MySql -MysqlExe $mysqlExe -Port $mysqlPort -Password $mysqlPassword -SqlFile $schemaPath) -ne 0) {
-            throw 'Failed to import sql/schema.sql.'
+        $backupPath = Join-Path $RootDir 'sql\backup.sql'
+        if (Test-Path $backupPath) {
+            Write-Host '[setup] Importing full database snapshot sql/backup.sql ...'
+            if ((Invoke-MySql -MysqlExe $mysqlExe -Port $mysqlPort -Password $mysqlPassword -SqlFile $backupPath) -ne 0) {
+                throw 'Failed to import sql/backup.sql.'
+            }
+            Write-Host '[ok] Database restored from sql/backup.sql.'
+        } else {
+            Write-Host '[setup] Importing sql/schema.sql and sql/sample_data.sql ...'
+            $schemaPath = Join-Path $RootDir 'sql\schema.sql'
+            $samplePath = Join-Path $RootDir 'sql\sample_data.sql'
+            if ((Invoke-MySql -MysqlExe $mysqlExe -Port $mysqlPort -Password $mysqlPassword -SqlFile $schemaPath) -ne 0) {
+                throw 'Failed to import sql/schema.sql.'
+            }
+            if ((Invoke-MySql -MysqlExe $mysqlExe -Port $mysqlPort -Password $mysqlPassword -SqlFile $samplePath) -ne 0) {
+                throw 'Failed to import sql/sample_data.sql.'
+            }
+            Write-Host '[ok] Database schema and sample data imported.'
         }
-        if ((Invoke-MySql -MysqlExe $mysqlExe -Port $mysqlPort -Password $mysqlPassword -SqlFile $samplePath) -ne 0) {
-            throw 'Failed to import sql/sample_data.sql.'
-        }
-        Write-Host '[ok] Database schema and sample data imported.'
     } else {
         Write-Host '[ok] Database student_management already initialized.'
     }

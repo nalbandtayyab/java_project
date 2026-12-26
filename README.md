@@ -12,7 +12,7 @@ If the computer does **not** have Java, Maven, MySQL, or Tomcat installed, just 
 
 What `run.bat` / `run.ps1` does automatically (no admin rights or global installs — everything stays inside the gitignored `.tools/` folder):
 1. Detects JDK 17, Maven, MySQL 8, and Tomcat 10.1 — or downloads portable official archives into `.tools/`.
-2. Initializes a local MySQL 8 database on `127.0.0.1:3306` and imports `sql/schema.sql` and `sql/sample_data.sql` on the first run (if MySQL is already running on port `3306` and requires a password, press **Enter** to skip it and run a separate passwordless portable MySQL on port `3307`, or enter that `root` password to reuse it).
+2. Initializes a local MySQL 8 database on `127.0.0.1:3306` and imports `sql/backup.sql` (if present) or `sql/schema.sql` + `sql/sample_data.sql` on the first run (if MySQL is already running on port `3306` and requires a password, press **Enter** to skip it and run a separate passwordless portable MySQL on port `3307`, or enter that `root` password to reuse it).
 3. Builds `target/student-management-system.war`, deploys it to portable Tomcat 10.1 with a local `db.properties` copy (leaving `src/main/resources/db.properties` untouched at `CHANGE_ME`), and opens `http://localhost:8080/student-management-system/login` in your browser.
 
 To stop the portable Tomcat and MySQL servers when done, double-click **`stop.bat`** (or run `.\stop.ps1`).
